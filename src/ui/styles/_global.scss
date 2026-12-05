@@ -27,12 +27,12 @@
   --radius-md: #{$radius-md};
   --radius-panel: #{$radius-md};
   --radius-pill: #{$radius-pill};
-  --font-size-small: 13px;
-  --font-size-title: 17px;
-  --font-size-label: 17px;
-  --font-size-ui: 15px;
-  --font-size-meta: 13px;
-  --font-size-code: 13px;
+  --font-size-small: 0.875rem;
+  --font-size-title: 1.15rem;
+  --font-size-label: 1.15rem;
+  --font-size-ui: 1rem;
+  --font-size-meta: 0.875rem;
+  --font-size-code: 0.875rem;
   --text-small: var(--font-size-ui);
   --text-title: var(--font-size-title);
   --text-label: var(--font-size-label);
@@ -90,7 +90,8 @@
 }
 
 html {
-  font-size: var(--text-small);
+  font-family: $font-family;
+  font: menu;
   color-scheme: light dark;
 }
 
@@ -98,20 +99,20 @@ html,
 body {
   width: 430px;
   height: 600px;
-  font-family: $font-family;
   color: var(--text);
   background: var(--bg);
   overflow: hidden;
 }
 
 body {
+  font-family: inherit;
   font-size: var(--text-small);
+  line-height: var(--line-height-ui);
 }
 
 button {
   cursor: pointer;
   text-align: center;
-  font-family: $font-family;
   font: inherit;
   border: none;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -128,7 +129,7 @@ button {
 }
 
 input, select, textarea {
-  font-family: $font-family;
+  font-family: inherit;
   font-size: var(--text-small);
   line-height: var(--line-height-ui);
   color: var(--text);

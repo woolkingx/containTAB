@@ -85,7 +85,7 @@
 
 .field:disabled {
   opacity: 0.5;
-  background: #f1f0f8;
+  background: var(--btn);
 }
 
 .select {
@@ -170,6 +170,10 @@
   background: var(--danger-bg);
   color: var(--danger);
   border: 1px solid var(--danger-border);
+
+  &:hover {
+    background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  }
 }
 
 .disabled-row {

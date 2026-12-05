@@ -72,8 +72,9 @@ HostStorage.addOnChangedListener(() => {
 // Set selected identity from active tab
 Tabs.query({active: true}).then(tabs => {
   const activeTab = tabs[0];
+  if (!activeTab) return;
   try {
-    State.set('activeHost', activeTab?.url ? new URL(activeTab.url).hostname : '');
+    State.set('activeHost', activeTab.url ? new URL(activeTab.url).hostname : '');
   } catch (_) {
     State.set('activeHost', '');
   }

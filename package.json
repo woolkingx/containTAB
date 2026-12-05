@@ -1,6 +1,6 @@
 {
   "name": "containtab",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Firefox extension to automatically open websites in a container",
   "main": "index.js",
   "type": "module",
@@ -15,12 +15,15 @@
     "webpack": "webpack --config ./webpack.dev.cjs --watch",
     "prebuild": "rimraf build && rimraf web-ext-artifacts",
     "build": "npm run lint && npm run test && webpack --config ./webpack.prod.cjs",
+    "check:ui-smoke": "node scripts/check-ui-design-gate.mjs --smoke-only --fail-on-open",
+    "check:ui-design": "node scripts/check-ui-design-gate.mjs --fail-on-open",
+    "check:ui-parity": "vitest run src/ui/__tests__/popup-smoke-parity.test.js",
     "check:extension-identity": "node scripts/check-extension-identity.mjs",
     "postbuild": "cp -a static/ build/ && web-ext build -s build/",
     "web-ext": "web-ext run -s build/ --start-url=about:debugging#addons",
     "web-ext-perm": "mkdirp ./profile && web-ext run -s build/ --start-url=about:debugging#addons -p ./profile --keep-profile-changes",
     "lint": "eslint --ignore-path .gitignore ./",
-    "test": "vitest run --exclude src/ui/__tests__/popup-smoke-parity.test.js",
+    "test": "vitest run",
     "test:watch": "vitest"
   },
   "devDependencies": {

@@ -72,9 +72,9 @@ npm run build           # production build + lint + test
 
 ## Private install
 
-Current private release: `0.3.0`.
+Current private release: `0.3.1`.
 
-Install the generated `web-ext-artifacts/containtab-0.3.0.zip` from file. The
+Install the generated `web-ext-artifacts/containtab-0.3.1.zip` from file. The
 manifest uses the private Firefox extension id `containtab@woolkingx.local` and
 does not define `browser_specific_settings.gecko.update_url`, so this build does
 not opt into self-hosted automatic updates or the original add-on update chain.

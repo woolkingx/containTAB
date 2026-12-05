@@ -9,7 +9,13 @@
 import State from '../State';
 import ContextualIdentity, {NO_CONTAINER} from '../ContextualIdentity';
 import HostStorage from '../Storage/HostStorage';
-import {qs, ce, cleanHostInput, focusSoon} from '../utils';
+import {
+  isValidPattern,
+  normalizePatternInput,
+  parseRulesCsv,
+  serializeRulesToCsv,
+} from '../core/index.js';
+import {qs, ce, focusSoon} from '../utils';
 import {showToast} from './toast';
 import {buildIcon} from './components/uiIcon';
 import {primaryButton, iconButton, switchButton} from './components/button';
@@ -17,43 +23,12 @@ import {settingRow, subhead} from './components/field';
 import {searchBar} from './components/searchBar';
 import {containerPill} from './components/pill';
 import {confirmDialog} from './components/confirmDialog';
-
-function csvEscape(value = '') {
-  const text = String(value ?? '');
-  if (!/[",\n\r]/.test(text)) return text;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-function parseCsvLine(line) {
-  const columns = [];
-  let value = '';
-  let quoted = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    const next = line[i + 1];
-    if (quoted) {
-      if (char === '"' && next === '"') {
-        value += '"';
-        i++;
-      } else if (char === '"') {
-        quoted = false;
-      } else {
-        value += char;
-      }
-    } else if (char === '"') {
-      quoted = true;
-    } else if (char === ',') {
-      columns.push(value.trim());
-      value = '';
-    } else {
-      value += char;
-    }
-  }
-
-  columns.push(value.trim());
-  return columns;
-}
+import {
+  comboField,
+  readComboValue,
+  setComboDisabled,
+  setComboValue,
+} from './components/comboField';
 
 function errorMessage(err) {
   return err?.message || String(err);
@@ -74,16 +49,18 @@ class RulesSection {
   }
 
   update(state, changedKey) {
-    if (changedKey === 'urlMaps') { this.rules = state.urlMaps; this.render(); }
-    else if (changedKey === 'identities') { this.identities = state.identities; this.render(); }
-    else if (changedKey === 'selectedIdentity') { this.selectedIdentity = state.selectedIdentity; this.render(); }
-    else if (changedKey === 'activeHost') { this.activeHost = state.activeHost || ''; this.render(); }
+    const shouldRender = this.mode === 'list'
+      || (this.mode === 'edit' && this.editingHost && !state.urlMaps?.[this.editingHost]);
+    if (changedKey === 'urlMaps') { this.rules = state.urlMaps; if (shouldRender) this.render(); }
+    else if (changedKey === 'identities') { this.identities = state.identities; if (shouldRender) this.render(); }
+    else if (changedKey === 'selectedIdentity') { this.selectedIdentity = state.selectedIdentity; if (shouldRender) this.render(); }
+    else if (changedKey === 'activeHost') { this.activeHost = state.activeHost || ''; if (shouldRender) this.render(); }
     else if (!changedKey) {
       this.rules = state.urlMaps || {};
       this.identities = state.identities || [];
       this.selectedIdentity = state.selectedIdentity || null;
       this.activeHost = state.activeHost || '';
-      this.render();
+      if (shouldRender) this.render();
     }
   }
 
@@ -140,58 +117,74 @@ class RulesSection {
     return wrap;
   }
 
-  // --- Add Form ---
+  // --- Shared Rule Form Page (Add / Edit) ---
 
-  buildAddPage() {
+  buildRuleFormPage({
+    pageClass,
+    pageId,
+    active,
+    titleText,
+    description,
+    backAction,
+    formClass,
+    containerValue,
+    containerInputId,
+    hostValue,
+    hostClass,
+    hostId,
+    hostPlaceholder = '',
+    submitText,
+    submitClass,
+    submitAction,
+    onSubmit,
+    onCancel,
+  }) {
     const page = ce('div');
-    page.className = 'rules-add-page subpage';
-    page.id = 'add-rule-page';
-    if (this.mode === 'add') page.classList.add('active');
+    page.className = pageClass;
+    page.id = pageId;
+    if (active) page.classList.add('active');
 
-    const head = this.buildSubhead('Add rule', 'Create a host rule', 'back-to-rules');
+    const head = this.buildSubhead(titleText, description, backAction);
 
     const form = ce('div');
-    form.className = 'settings-group rules-add-form rules-add-group';
+    form.className = formClass;
+
+    const containerInput = this.buildContainerCombo(containerValue, containerInputId);
 
     const hostInput = this.buildRulePatternTextarea({
-      className: 'field rules-host-input',
-      placeholder: 'Host patterns (e.g. @youtube; *.yahoo)',
-      value: this.activeHost || '',
+      className: hostClass,
+      placeholder: hostPlaceholder,
+      value: hostValue,
     });
-    hostInput.id = 'new-host';
+    hostInput.id = hostId;
 
-    const containerInput = this.buildContainerCombo('', 'new-container');
-
-    const addBtn = primaryButton({
-      icon: 'check', text: 'Add rule', className: 'primary-action rules-add-btn',
-      title: 'Add rule', ariaLabel: 'Add rule', dataAction: 'add-rule', disabled: true,
+    const submitBtn = primaryButton({
+      icon: 'check', text: submitText, className: submitClass,
+      title: submitText, ariaLabel: submitText, dataAction: submitAction, disabled: true,
     });
 
-    const validateAdd = () => {
-      const host = this.normalizePatternInput(hostInput.value);
-      const name = this.containerNameForSelect(containerInput);
-      addBtn.disabled = !host || !name || !this.isValidPattern(host);
+    const validate = () => {
+      const host = normalizePatternInput(hostInput.value);
+      const name = readComboValue(containerInput);
+      submitBtn.disabled = !host || !name || !isValidPattern(host);
     };
 
-    hostInput.addEventListener('input', validateAdd);
-    containerInput.addEventListener('input', validateAdd);
-    validateAdd();
+    hostInput.addEventListener('input', validate);
+    containerInput.addEventListener('input', validate);
+    validate();
 
-    addBtn.addEventListener('click', () => {
-      this.handleAdd(hostInput, containerInput);
-    });
+    submitBtn.addEventListener('click', () => onSubmit(hostInput, containerInput));
 
     hostInput.addEventListener('keydown', (e) => {
-      if (this.isSubmitKey(e) && !addBtn.disabled) {
+      if (this.isSubmitKey(e) && !submitBtn.disabled) {
         e.preventDefault();
-        this.handleAdd(hostInput, containerInput);
+        onSubmit(hostInput, containerInput);
       } else if (e.key === 'Escape') {
-        this.mode = 'list';
-        this.render();
+        onCancel();
       }
     });
     containerInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !addBtn.disabled) this.handleAdd(hostInput, containerInput);
+      if (e.key === 'Enter' && !submitBtn.disabled) onSubmit(hostInput, containerInput);
     });
 
     form.append(
@@ -199,8 +192,70 @@ class RulesSection {
       this.buildPageField('edit', 'Host pattern', 'Use semicolons for multiple match strings', hostInput),
     );
 
-    page.append(head, form, addBtn);
+    page.append(head, form, submitBtn);
     return page;
+  }
+
+  buildAddPage() {
+    return this.buildRuleFormPage({
+      pageClass: 'rules-add-page subpage',
+      pageId: 'add-rule-page',
+      active: this.mode === 'add',
+      titleText: 'Add rule',
+      description: 'Create a host rule',
+      backAction: 'back-to-rules',
+      formClass: 'settings-group rules-add-form rules-add-group',
+      containerValue: '',
+      containerInputId: 'new-container',
+      hostValue: this.activeHost || '',
+      hostClass: 'field rules-host-input',
+      hostId: 'new-host',
+      hostPlaceholder: 'Host patterns (e.g. @youtube; *.yahoo)',
+      submitText: 'Add rule',
+      submitClass: 'primary-action rules-add-btn',
+      submitAction: 'add-rule',
+      onSubmit: (hostInput, containerInput) => this.handleAdd(hostInput, containerInput),
+      onCancel: () => {
+        this.mode = 'list';
+        this.render();
+      },
+    });
+  }
+
+  buildEditPage() {
+    const host = this.editingHost;
+    const rule = this.rules[host];
+    if (!host || !rule) {
+      const page = ce('div');
+      page.className = 'rules-edit-page subpage';
+      page.id = 'edit-rule-page';
+      if (this.mode === 'edit') page.classList.add('active');
+      return page;
+    }
+
+    return this.buildRuleFormPage({
+      pageClass: 'rules-edit-page subpage',
+      pageId: 'edit-rule-page',
+      active: this.mode === 'edit',
+      titleText: 'Edit rule',
+      description: host,
+      backAction: 'back-from-rule-edit',
+      formClass: 'settings-group rules-edit-form rules-add-group',
+      containerValue: this.containerNameForRule(rule),
+      containerInputId: 'edit-rule-container',
+      hostValue: host,
+      hostClass: 'field rule-host-edit',
+      hostId: 'edit-rule-host',
+      submitText: 'Save rule',
+      submitClass: 'primary-action rules-add-btn rules-save-btn',
+      submitAction: 'save-rule-edit',
+      onSubmit: (hostInput, containerInput) => this.handleEditRule(host, rule, hostInput.value, containerInput),
+      onCancel: () => {
+        this.editingHost = null;
+        this.mode = 'list';
+        this.render();
+      },
+    });
   }
 
   buildSubhead(titleText, description, backAction) {
@@ -238,113 +293,22 @@ class RulesSection {
     return event.key === 'Enter' && (event.ctrlKey || event.metaKey);
   }
 
-  buildEditPage() {
-    const page = ce('div');
-    page.className = 'rules-edit-page subpage';
-    page.id = 'edit-rule-page';
-    if (this.mode === 'edit') page.classList.add('active');
-
-    const host = this.editingHost;
-    const rule = this.rules[host];
-    if (!host || !rule) {
-      return page;
-    }
-
-    const head = this.buildSubhead('Edit rule', host, 'back-from-rule-edit');
-
-    const form = ce('div');
-    form.className = 'settings-group rules-edit-form rules-add-group';
-
-    const containerInput = this.buildContainerCombo(this.containerNameForRule(rule), 'edit-rule-container');
-
-    const hostInput = this.buildRulePatternTextarea({
-      className: 'field rule-host-edit',
-      value: host,
-    });
-    hostInput.id = 'edit-rule-host';
-
-    const saveBtn = primaryButton({
-      icon: 'check', text: 'Save rule', className: 'primary-action rules-add-btn rules-save-btn',
-      title: 'Save rule', ariaLabel: 'Save rule', dataAction: 'save-rule-edit',
-    });
-
-    const validateEdit = () => {
-      const nextHost = this.normalizePatternInput(hostInput.value);
-      const name = this.containerNameForSelect(containerInput);
-      saveBtn.disabled = !nextHost || !name || !this.isValidPattern(nextHost);
-    };
-
-    hostInput.addEventListener('input', validateEdit);
-    containerInput.addEventListener('input', validateEdit);
-    validateEdit();
-
-    saveBtn.addEventListener('click', () => {
-      this.handleEditRule(host, rule, hostInput.value, containerInput);
-    });
-
-    hostInput.addEventListener('keydown', (e) => {
-      if (this.isSubmitKey(e) && !saveBtn.disabled) {
-        e.preventDefault();
-        this.handleEditRule(host, rule, hostInput.value, containerInput);
-      } else if (e.key === 'Escape') {
-        this.editingHost = null;
-        this.mode = 'list';
-        this.render();
-      }
-    });
-    containerInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !saveBtn.disabled) {
-        this.handleEditRule(host, rule, hostInput.value, containerInput);
-      }
-    });
-
-    form.append(
-      this.buildPageField('containers', 'Container', 'Rule target container', containerInput),
-      this.buildPageField('edit', 'Host pattern', 'Use semicolons for multiple match strings', hostInput),
-    );
-
-    page.append(head, form, saveBtn);
-    return page;
-  }
-
-  isValidPattern(host) {
-    const tokens = this.patternTokens(host);
-    return tokens.length > 0 && tokens.every(token => this.isValidPatternToken(token));
-  }
-
-  patternTokens(host) {
-    return (host || '').split(';').map(token => token.trim()).filter(Boolean);
-  }
-
-  normalizePatternInput(host) {
-    return this.patternTokens(cleanHostInput(host)).join('; ');
-  }
-
   resolveContainerForAdd(containerName) {
     const identity = this.identities.find(i => i.name === containerName);
     if (identity) return Promise.resolve(identity);
     return ContextualIdentity.create(containerName, {lifetime: 'forever'});
   }
 
-  isValidPatternToken(host) {
-    // fragment: @text — need at least 1 char after @
-    if (host[0] === '@') return host.length > 1 && !/\s/.test(host);
-    // glob/exact: no spaces, no consecutive dots
-    if (/\s/.test(host)) return false;
-    if (host.includes('..')) return false;
-    return true;
-  }
-
   handleAdd(hostInput, containerInput) {
-    const host = this.normalizePatternInput(hostInput.value);
-    const containerName = this.containerNameForSelect(containerInput);
+    const host = normalizePatternInput(hostInput.value);
+    const containerName = readComboValue(containerInput);
 
-    if (!host || !this.isValidPattern(host)) { showToast('Enter a valid host pattern'); return; }
+    if (!host || !isValidPattern(host)) { showToast('Enter a valid host pattern'); return; }
     if (!containerName) { showToast('Enter a container name'); return; }
     if (this.rules[host]) { showToast(`Rule for "${host}" already exists`); return; }
 
     hostInput.disabled = true;
-    this.setContainerComboDisabled(containerInput, true);
+    setComboDisabled(containerInput, true);
 
     this.resolveContainerForAdd(containerName).then((identity) => HostStorage.set({
       host,
@@ -354,20 +318,20 @@ class RulesSection {
     }).then(() => identity)).then((identity) => {
       const resolvedName = identity?.name || containerName;
       hostInput.value = '';
-      this.setContainerComboValue(containerInput, '');
+      setComboValue(containerInput, '');
       hostInput.disabled = false;
-      this.setContainerComboDisabled(containerInput, false);
+      setComboDisabled(containerInput, false);
       this.mode = 'list';
       this.render();
       console.info('containTAB: rule added:', host, '→', resolvedName);
     }).catch(err => {
       hostInput.disabled = false;
-      this.setContainerComboDisabled(containerInput, false);
+      setComboDisabled(containerInput, false);
       showToast(`Failed to add rule: ${err}`);
     });
   }
 
-  // --- Container Select ---
+  // --- Container Select / Combo ---
 
   buildContainerSelect(selectedId) {
     const select = ce('select');
@@ -390,139 +354,12 @@ class RulesSection {
   }
 
   buildContainerCombo(value = '', inputId = '') {
-    const wrap = ce('span');
-    wrap.className = 'combo-field rules-container-combo';
-
-    const input = ce('input');
-    input.type = 'text';
-    input.className = 'field rules-container-input';
-    input.autocomplete = 'off';
-    input.value = value;
-    if (inputId) input.id = inputId;
-
-    const toggle = ce('button');
-    toggle.type = 'button';
-    toggle.className = 'combo-toggle';
-    toggle.setAttribute('aria-label', 'Show containers');
-    toggle.appendChild(buildIcon('chevron'));
-
-    toggle.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      this.toggleContainerMenu(wrap, input);
+    return comboField({
+      value,
+      inputId,
+      getItems: () => this.collectContainerNames(),
+      buildItemIcon: (name) => this.buildContainerIcon(name),
     });
-
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        if (!wrap.classList.contains('open')) {
-          this.openContainerMenu(wrap, input);
-        } else {
-          this.setComboActiveOption(wrap, Number(wrap.dataset.activeIndex || '0') + 1);
-        }
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (!wrap.classList.contains('open')) {
-          this.openContainerMenu(wrap, input);
-        } else {
-          this.setComboActiveOption(wrap, Number(wrap.dataset.activeIndex || '0') - 1);
-        }
-      } else if (event.key === 'Enter' && wrap.classList.contains('open')) {
-        const option = wrap.querySelectorAll('.combo-option')[Number(wrap.dataset.activeIndex || '0')];
-        if (option) {
-          event.preventDefault();
-          this.selectComboOption(wrap, option);
-        }
-      } else if (event.key === 'Escape') {
-        this.closeContainerMenus();
-      }
-    });
-
-    wrap.append(input, toggle);
-    return wrap;
-  }
-
-  closeContainerMenus(except = null) {
-    document.querySelectorAll('.rules-container-combo.open').forEach((wrap) => {
-      if (wrap === except) return;
-      wrap.classList.remove('open');
-      wrap.querySelector('.combo-menu')?.remove();
-      wrap.removeAttribute('aria-activedescendant');
-      delete wrap.dataset.activeIndex;
-    });
-  }
-
-  toggleContainerMenu(wrap, input) {
-    if (wrap.classList.contains('open')) {
-      this.closeContainerMenus();
-      return;
-    }
-    this.openContainerMenu(wrap, input);
-    input.focus();
-  }
-
-  openContainerMenu(wrap, input) {
-    this.closeContainerMenus(wrap);
-    wrap.querySelector('.combo-menu')?.remove();
-
-    const menu = ce('div');
-    menu.className = 'combo-menu';
-    menu.setAttribute('role', 'listbox');
-
-    const names = this.collectContainerNames();
-
-    if (names.length === 0) {
-      const empty = ce('div');
-      empty.className = 'combo-empty';
-      empty.textContent = 'No containers';
-      menu.appendChild(empty);
-    } else {
-      names.forEach((name) => {
-        const option = ce('button');
-        option.type = 'button';
-        option.className = 'combo-option';
-        option.dataset.value = name;
-        option.setAttribute('role', 'option');
-        option.setAttribute('aria-selected', 'false');
-        option.append(
-          this.buildContainerIcon(name),
-          document.createTextNode(name),
-        );
-        option.addEventListener('click', () => this.selectComboOption(wrap, option));
-        menu.appendChild(option);
-      });
-    }
-
-    wrap.appendChild(menu);
-    wrap.classList.add('open');
-    this.setComboActiveOption(wrap, Math.max(0, names.indexOf(input.value)));
-  }
-
-  setComboActiveOption(wrap, nextIndex) {
-    const options = Array.from(wrap?.querySelectorAll('.combo-option') || []);
-    if (!options.length) return;
-    const bounded = (nextIndex + options.length) % options.length;
-    wrap.dataset.activeIndex = String(bounded);
-    options.forEach((option, index) => {
-      const active = index === bounded;
-      option.classList.toggle('active', active);
-      option.setAttribute('aria-selected', active ? 'true' : 'false');
-      if (active) {
-        if (!option.id) option.id = `combo-option-${Date.now()}-${index}`;
-        wrap.setAttribute('aria-activedescendant', option.id);
-        option.scrollIntoView?.({ block: 'nearest' });
-      }
-    });
-  }
-
-  selectComboOption(wrap, option) {
-    const input = wrap?.querySelector?.('input');
-    const name = option?.dataset.value || option?.querySelector?.('.container-pill-label')?.textContent || '';
-    if (!input || !name) return;
-    input.value = name;
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    this.closeContainerMenus();
-    input.focus();
   }
 
   collectContainerNames() {
@@ -543,29 +380,6 @@ class RulesSection {
   identityNameForRule(rule) {
     if (!rule?.cookieStoreId) return '';
     return this.identities.find(i => i.cookieStoreId === rule.cookieStoreId)?.name || '';
-  }
-
-  containerNameForSelect(input) {
-    const field = input?.matches?.('.rules-container-input')
-      ? input
-      : input?.querySelector?.('.rules-container-input');
-    return field?.value?.trim() || '';
-  }
-
-  setContainerComboValue(combo, value) {
-    const field = combo?.matches?.('.rules-container-input')
-      ? combo
-      : combo?.querySelector?.('.rules-container-input');
-    if (field) field.value = value;
-  }
-
-  setContainerComboDisabled(combo, disabled) {
-    const field = combo?.matches?.('.rules-container-input')
-      ? combo
-      : combo?.querySelector?.('.rules-container-input');
-    const toggle = combo?.querySelector?.('.combo-toggle');
-    if (field) field.disabled = disabled;
-    if (toggle) toggle.disabled = disabled;
   }
 
   // --- Rule List ---
@@ -750,46 +564,13 @@ class RulesSection {
     });
   }
 
-  handleEditHost(oldHost, rule, newHost) {
-    this.editingHost = null;
-
-    if (!newHost || newHost === oldHost) {
-      this.render();
-      return;
-    }
-
-    if (!this.isValidPattern(newHost)) {
-      showToast(`Invalid host pattern "${newHost}"`);
-      this.render();
-      return;
-    }
-
-    if (this.rules[newHost]) {
-      showToast(`Rule for "${newHost}" already exists`);
-      this.render();
-      return;
-    }
-
-    // Create new first, then delete old (safe order)
-    HostStorage.set({
-      ...rule,
-      host: newHost,
-    }).then(() => {
-      return HostStorage.remove(oldHost);
-    }).then(() => {
-      console.info('containTAB: rule renamed:', oldHost, '→', newHost);
-    }).catch(err => {
-      showToast(`Failed to rename: ${err}`);
-    });
-  }
-
   handleEditRule(oldHost, rule, newHostInput, containerInput) {
-    const newHost = this.normalizePatternInput(newHostInput);
+    const newHost = normalizePatternInput(newHostInput);
     const containerName = typeof containerInput === 'string'
       ? containerInput.trim()
-      : this.containerNameForSelect(containerInput);
+      : readComboValue(containerInput);
 
-    if (!newHost || !this.isValidPattern(newHost)) {
+    if (!newHost || !isValidPattern(newHost)) {
       showToast(`Invalid host pattern "${newHostInput}"`);
       this.render();
       return;
@@ -807,15 +588,15 @@ class RulesSection {
       return;
     }
 
-    const identity = this.identities.find(i => i.name === containerName);
-    const nextRule = {
-      ...rule,
-      host: newHost,
-      cookieStoreId: identity?.cookieStoreId || '',
-      containerName,
-    };
-
-    HostStorage.set(nextRule).then(() => {
+    this.resolveContainerForAdd(containerName).then((identity) => {
+      const nextRule = {
+        ...rule,
+        host: newHost,
+        cookieStoreId: identity?.cookieStoreId || '',
+        containerName: identity?.name || containerName,
+      };
+      return HostStorage.set(nextRule);
+    }).then(() => {
       if (newHost !== oldHost) {
         return HostStorage.remove(oldHost);
       }
@@ -859,21 +640,14 @@ class RulesSection {
   }
 
   handleExport() {
-    const lines = ['host,containerName,enabled'];
-    for (const [host, rule] of Object.entries(this.rules)) {
-      lines.push([
-        host,
-        rule.containerName || '',
-        rule.enabled !== false,
-      ].map(csvEscape).join(','));
-    }
-    const blob = new Blob([lines.join('\n')], {type: 'text/csv'});
+    const csv = serializeRulesToCsv(this.rules, this.identities);
+    const blob = new Blob([csv], {type: 'text/csv'});
     const url = URL.createObjectURL(blob);
     const a = ce('a');
     a.href = url;
     a.download = 'containTAB-rules.csv';
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     showToast('Rules exported');
   }
 
@@ -935,7 +709,7 @@ class RulesSection {
     importBtn.addEventListener('click', async () => {
       const text = textarea.value.trim();
       if (!text) {
-        setError('Choose a file or paste rule rows');
+        setError('Paste CSV rule rows');
         return;
       }
       importBtn.disabled = true;
@@ -970,51 +744,18 @@ class RulesSection {
   }
 
   async importRulesFromText(text) {
-    const lines = text.split('\n').filter(l => l.trim());
-    let imported = 0;
+    const records = parseRulesCsv(text, {
+      identities: this.identities,
+      noContainerName: NO_CONTAINER.name,
+      noContainerId: NO_CONTAINER.cookieStoreId,
+    });
 
-    for (const line of lines) {
-      const columns = parseCsvLine(line);
-      if (columns[0]?.toLowerCase() === 'host') continue;
-      const [host] = columns;
-      if (!host) continue;
-
-      let cookieStoreId = '';
-      let containerName = '';
-      let enabled = true;
-
-      if (columns.length === 2) {
-        containerName = columns[1];
-      } else if (columns[1]?.startsWith('firefox-') || columns[1] === '') {
-        // Backward compatibility for old exports:
-        // host,cookieStoreId,containerName,enabled
-        cookieStoreId = columns[1] || '';
-        containerName = columns[2] || '';
-        enabled = columns[3] !== 'false';
-      } else {
-        containerName = columns[1] || '';
-        enabled = columns[2] !== 'false';
-      }
-
-      if (containerName === NO_CONTAINER.name) {
-        cookieStoreId = NO_CONTAINER.cookieStoreId;
-      } else if (containerName) {
-        const identity = this.identities.find(i => i.name === containerName);
-        cookieStoreId = identity?.cookieStoreId || cookieStoreId;
-      }
-
-      await HostStorage.set({
-        host,
-        cookieStoreId,
-        containerName,
-        enabled,
-      });
-      imported++;
+    for (const record of records) {
+      await HostStorage.set(record);
     }
 
-    return imported;
+    return records.length;
   }
-
 }
 
 export default new RulesSection();

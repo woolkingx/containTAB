@@ -15,8 +15,9 @@ import {qs} from '../../utils';
 /**
  * @param {string} message
  * @param {() => void} onConfirm
+ * @param {{ okLabel?: string }} [opts]
  */
-export function confirmDialog(message, onConfirm) {
+export function confirmDialog(message, onConfirm, { okLabel = 'Delete' } = {}) {
   const dialog = qs('#confirm-dialog');
   const messageEl = qs('#confirm-message');
   const cancel = qs('#confirm-cancel');
@@ -35,6 +36,7 @@ export function confirmDialog(message, onConfirm) {
   };
 
   messageEl.textContent = message;
+  ok.textContent = okLabel;
   dialog.classList.remove('hide');
   dialog.classList.add('active');
   cancel.onclick = close;

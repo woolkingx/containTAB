@@ -46,7 +46,9 @@ export async function onTabRemoved(tabId) {
     const count = await countTabsInContext(cid);
     if (count === 0) {
       console.info('containTAB: removing container:', container.name);
-      ContextualIdentities.remove(cid);
+      await ContextualIdentities.remove(cid).catch((err) => {
+        console.warn('containTAB: failed to remove container:', cid, err);
+      });
     }
   }
 }

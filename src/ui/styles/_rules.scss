@@ -37,6 +37,10 @@
   border-radius: var(--radius-md);
   background: var(--surface);
 
+  &:focus-within {
+    border-color: var(--focus);
+  }
+
   .svg-icon {
     width: 15px;
     height: 15px;
@@ -59,7 +63,7 @@
 .rules-focus-add-btn {
   min-width: 116px;
   height: 34px;
-  padding: 0;
+  padding: 0 12px;
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border));
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--accent) 9%, var(--surface));
@@ -238,7 +242,7 @@
 
 .rule-row {
   display: grid;
-  grid-template-columns: 112px minmax(0, 1fr) auto;
+  grid-template-columns: 124px minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   min-height: 44px;
@@ -291,7 +295,7 @@
 
 .rule-container-badge {
   cursor: pointer;
-  max-width: 132px;
+  max-width: 124px;
 }
 
 .rule-container-inline-select {
@@ -339,8 +343,8 @@
   }
 }
 
-.rules-add-group {
-  overflow: hidden;
+.settings-group.rules-add-group {
+  overflow: visible;
 }
 
 .rules-page-field {

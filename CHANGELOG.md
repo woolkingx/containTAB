@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.3.1] - 2026-12-05
+
+### Added
+- Reusable filterable `comboField` popup UI component with substring filtering, outside-click close, and keyboard selection without closing the popup.
+- `About > Version` block in Settings displaying the active manifest version (`v0.3.1`).
+- Pure core rule helpers `src/core/rulePattern.js` and `src/core/ruleCsv.js` exported via `src/core/index.js`.
+
+### Changed
+- Converged rule add/edit form rendering in `RulesSection.js`, preserved active forms across background `State.update()`, and auto-created missing containers on rule edit as well as rule add.
+- Replaced native `confirm()` in Settings reset with the in-popup `confirmDialog` (`Reset` confirmation) and guarded empty rule export.
+- Normalized CRLF line endings, filtered invalid patterns on CSV import, resolved current container names from `identities` on CSV export, and deferred `URL.revokeObjectURL()` during export download.
+- Polished dark-mode disabled fields, search focus rings, rule column/badge widths, and danger button hover states.
+- Aligned popup UI typography to Firefox/OS `menu` (`system-ui` fallback) with a 3-tier relative scale (`0.875rem` meta/code, `1rem` UI/controls, `1.15rem` titles).
+
+### Fixed
+- Prevented `.combo-menu` dropdown clipping inside `.settings-group.rules-add-group`.
+- Guarded missing `activeTab` in popup initialization (`src/ui/index.js`), ignored rejected `ContextualIdentities.remove()` on temporary container cleanup, and caught `buildDefaultContainer()` errors inside `containers.js` `commitEffects()`.
+
 ## [0.3.0] - 2026-06-13
 
 This release records the full private-development line from `0.2.2` through

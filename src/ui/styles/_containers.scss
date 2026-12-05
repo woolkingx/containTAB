@@ -44,6 +44,10 @@
   border-radius: var(--radius-md);
   background: var(--surface);
 
+  &:focus-within {
+    border-color: var(--focus);
+  }
+
   .svg-icon {
     width: 15px;
     height: 15px;

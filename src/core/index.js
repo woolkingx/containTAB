@@ -8,3 +8,5 @@ export { isLocked, isDefault, needsRedirect, isRedirectable, canNavigateTo, NO_C
 export { formatName } from './naming.js';
 export { decide, decidePreRule, toWebRequestResult } from './assignmentDecision.js';
 export { extract, parse, tokenize } from './url-ast.js';
+export { patternTokens, normalizePatternInput, isValidPatternToken, isValidPattern } from './rulePattern.js';
+export { csvEscape, parseCsvLine, serializeRulesToCsv, parseRulesCsv } from './ruleCsv.js';

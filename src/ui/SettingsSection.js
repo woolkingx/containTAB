@@ -13,6 +13,7 @@ import {settingRow} from './components/field';
 import {showLoader, hideLoader} from './loader';
 import applyTheme from './applyTheme';
 import RulesSection from './RulesSection';
+import {confirmDialog} from './components/confirmDialog';
 
 function getPath(source, path) {
   return path.split('.').reduce((cursor, part) => (
@@ -103,6 +104,10 @@ class SettingsSection {
 
     form.appendChild(this.buildSection('Danger Zone', [
       this.buildResetRow(),
+    ]));
+
+    form.appendChild(this.buildSection('About', [
+      this.buildAboutRow(),
     ]));
 
     this.container.appendChild(form);
@@ -246,6 +251,25 @@ class SettingsSection {
     );
   }
 
+  buildAboutRow() {
+    const version = (typeof browser !== 'undefined' && browser.runtime?.getManifest?.()?.version) || '0.3.1';
+    const badge = ce('span');
+    badge.className = 'status-chip';
+    badge.id = 'settings-version';
+    badge.textContent = `v${version}`;
+
+    const actions = ce('div');
+    actions.className = 'setting-actions';
+    actions.appendChild(badge);
+
+    return this.buildSettingRow(
+      'help',
+      'Version',
+      'Installed containTAB extension version',
+      actions,
+    );
+  }
+
   buildRulesTransferRow() {
     const actions = ce('div');
     actions.className = 'setting-actions';
@@ -273,6 +297,10 @@ class SettingsSection {
   }
 
   routeRuleTransfer(action) {
+    if (action === 'export' && Object.keys(RulesSection.rules || {}).length === 0) {
+      showToast('No rules to export');
+      return;
+    }
     document.querySelector('[data-target="rules"]')?.click();
     if (action === 'import') {
       RulesSection.handleImport();
@@ -300,9 +328,11 @@ class SettingsSection {
     }
   }
 
-  async handleReset() {
-    if (!confirm('Reset all settings to defaults?')) return;
+  handleReset() {
+    confirmDialog('Reset all settings to defaults?', () => this.performReset(), { okLabel: 'Reset' });
+  }
 
+  async performReset() {
     showLoader();
 
     try {

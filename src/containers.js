@@ -169,19 +169,24 @@ async function commitEffects(decision, { url, currentTab, config }) {
   }
 
   if (decision.action === 'create') {
-    const defaultContainer = await buildDefaultContainer(config.defaultContainer, url);
-    createTab(
-      url,
-      currentTab.index + 1,
-      currentTab.id,
-      currentTab.openerTabId,
-      defaultContainer.cookieStoreId,
-      config.keepOldTabs
-    );
-    return {
-      ...decision,
-      targetContainer: defaultContainer,
-    };
+    try {
+      const defaultContainer = await buildDefaultContainer(config.defaultContainer, url);
+      createTab(
+        url,
+        currentTab.index + 1,
+        currentTab.id,
+        currentTab.openerTabId,
+        defaultContainer.cookieStoreId,
+        config.keepOldTabs
+      );
+      return {
+        ...decision,
+        targetContainer: defaultContainer,
+      };
+    } catch (err) {
+      console.error('containTAB: failed to create default container:', err);
+      return { action: 'skip', reason: 'default_container_create_failed', matched: false, effects: ['none'] };
+    }
   }
 
   createTab(
